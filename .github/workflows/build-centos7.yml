@@ -6,14 +6,14 @@ on:
 
 jobs:
   build:
+    name: Build Linux GLIBC 2.17 Binary
     runs-on: ubuntu-22.04
 
     steps:
-
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build Linux executable
+      - name: Build CentOS 7 compatible executable
         run: |
           docker run --rm \
             -v "${GITHUB_WORKSPACE}:/work" \
@@ -21,7 +21,13 @@ jobs:
             quay.io/pypa/manylinux2014_x86_64 \
             bash /work/build-centos7.sh
 
-      - name: Upload executable
+      - name: List build output
+        run: |
+          ls -lh artifact/
+          file artifact/bg-remover-centos7-x86_64
+          file artifact/libonnxruntime.so.1
+
+      - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
           name: bg-remover-centos7-glibc217
