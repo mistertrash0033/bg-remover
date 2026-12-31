@@ -17,7 +17,11 @@ yum install -y wget unzip zlib-devel
 
 # Enable newer compiler from manylinux2014
 if [ -f /opt/rh/devtoolset-10/enable ]; then
+
+    export MANPATH="${MANPATH:-}"
+
     source /opt/rh/devtoolset-10/enable
+
 fi
 
 echo "Compiler:"
@@ -26,12 +30,9 @@ g++ --version
 # Check compiler
 GCC_VERSION=$(g++ -dumpversion | cut -d. -f1)
 
-if [ -f /opt/rh/devtoolset-10/enable ]; then
-
-    export MANPATH="${MANPATH:-}"
-
-    source /opt/rh/devtoolset-10/enable
-
+if [ "$GCC_VERSION" -lt 8 ]; then
+    echo "GCC 8 or newer is required."
+    exit 1
 fi
 
 # Install CMake and Ninja
