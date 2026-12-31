@@ -1,0 +1,30 @@
+
+name: Build CentOS 7 Background Remover
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Linux executable
+        run: |
+          docker run --rm \
+            -v "${GITHUB_WORKSPACE}:/work" \
+            -w /work \
+            quay.io/pypa/manylinux2014_x86_64 \
+            bash /work/build-centos7.sh
+
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: bg-remover-centos7-glibc217
+          path: artifact/
+          if-no-files-found: error
+          retention-days: 7
