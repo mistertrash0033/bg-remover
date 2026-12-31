@@ -26,9 +26,12 @@ g++ --version
 # Check compiler
 GCC_VERSION=$(g++ -dumpversion | cut -d. -f1)
 
-if [ "$GCC_VERSION" -lt 8 ]; then
-    echo "GCC 8 or newer is required."
-    exit 1
+if [ -f /opt/rh/devtoolset-10/enable ]; then
+
+    export MANPATH="${MANPATH:-}"
+
+    source /opt/rh/devtoolset-10/enable
+
 fi
 
 # Install CMake and Ninja
