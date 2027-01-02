@@ -1,0 +1,33 @@
+name: Build BGPro BRIA for CentOS 7 cPanel
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-cpanel-x86_64:
+    runs-on: ubuntu-latest
+    container:
+      image: quay.io/pypa/manylinux2014_x86_64:latest
+    steps:
+      - name: Checkout this project
+        uses: actions/checkout@v4
+
+      - name: Build native executable and download verified BRIA ONNX weights
+        shell: bash
+        env:
+          WORK: /tmp/bgpro-bria-build
+          DIST: ${{ github.workspace }}/dist
+        run: bash ./build-centos7-bria.sh
+
+      - name: Upload complete cPanel package
+        uses: actions/upload-artifact@v4
+        with:
+          name: BGPro-BRIA-cPanel-x86_64
+          path: |
+            dist/BGPro-BRIA-cPanel-x86_64.zip
+            dist/BGPro-BRIA-cPanel-x86_64.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
