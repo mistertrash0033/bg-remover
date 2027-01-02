@@ -1,0 +1,54 @@
+BGPro BRIA repository overlay fix
+=================================
+
+This overlay matches the repository layout shown in the latest GitHub Actions
+log. Your existing repository already has src/bg-remover.cpp and
+src/download-bria-model.sh. This ZIP adds the missing root build script,
+the exact workflow and the cPanel test files.
+
+EXPECTED REPOSITORY ROOT AFTER COPYING
+--------------------------------------
+.github/workflows/build-bria-centos7.yml
+build-centos7-bria.sh
+src/bg-remover.cpp                       (already in your repository)
+src/download-bria-model.sh               (included/replaced by this ZIP)
+cpanel/remove-bria.php
+cpanel/bria-test.html
+cpanel/.htaccess
+cpanel/engine/.htaccess
+cpanel/output/.htaccess
+
+INSTALL INTO YOUR EXISTING REPOSITORY
+-------------------------------------
+1. Extract this ZIP on your PC.
+2. Copy the CONTENTS of BGPro_BRIA_Repo_Overlay_Fix into the root of your
+   existing GitHub repository (the same folder that contains INTEGRATION.md,
+   LICENSE, Makefile, README.md and src/).
+3. Merge/replace the .github/workflows/build-bria-centos7.yml file.
+4. Ensure the final root contains build-centos7-bria.sh.
+5. Ensure src/download-bria-model.sh exists. The root build script calls this
+   exact path; it does not look for scripts/download-bria-model.sh.
+6. Commit and push the added files. Do not upload your .git folder.
+7. Run Actions -> Build BGPro BRIA for CentOS 7 cPanel -> Run workflow.
+
+WHY THE PREVIOUS WORKFLOW EXITED WITH CODE 2
+--------------------------------------------
+The previous workflow searched for build-centos7-bria.sh, but the repository
+listing showed only src/bg-remover.cpp and src/download-bria-model.sh. The build
+script was missing. It also expected scripts/download-bria-model.sh, while
+this repository stores the downloader in src/. This overlay resolves both
+path mismatches with explicit root-relative paths.
+
+BUILD BEHAVIOR
+--------------
+The workflow runs on ubuntu-latest. Only native compilation runs inside
+quay.io/pypa/manylinux2014_x86_64, keeping the output on the GLIBC 2.17 floor.
+The build script fetches pinned upstream bg-remover v0.8.0 source, builds the
+native executable with the BRIA --no-sigmoid flag, downloads the official
+quantized BRIA model through src/download-bria-model.sh, verifies its expected
+size and SHA-256, and packages bria-v2 for cPanel.
+
+The actual Docker build and model download must complete in GitHub Actions;
+this overlay itself contains source/configuration, not the compiled binary or
+model weights. BRIA RMBG-1.4 is non-commercial by default. Commercial BGPro
+use requires the relevant BRIA commercial licence.

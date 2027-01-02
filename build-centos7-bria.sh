@@ -23,6 +23,9 @@ trap 'rc=$?; echo "BUILD FAILED at line $LINENO (exit $rc)" >&2; exit "$rc"' ERR
 # script with docker run, so Node-based Actions never execute inside old glibc.
 # The build image retains the GLIBC 2.17 floor required by cPanel.
 if [[ -f /opt/rh/devtoolset-10/enable ]]; then
+    # The CentOS devtoolset activation script expands MANPATH. Under
+    # `set -u`, an unset MANPATH aborts the build; initialise it first.
+    export MANPATH="${MANPATH:-}"
     source /opt/rh/devtoolset-10/enable
 fi
 export PATH="/opt/python/cp311-cp311/bin:$PATH"
