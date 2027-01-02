@@ -18,8 +18,10 @@ ORT_RUNTIME_NAME="libonnxruntime.so.${ORT_VERSION}"
 
 trap 'rc=$?; echo "BUILD FAILED at line $LINENO (exit $rc)" >&2; exit "$rc"' ERR
 
-# The GitHub Actions workflow runs in quay.io/pypa/manylinux2014_x86_64.
-# That build image is chosen to retain the GLIBC 2.17 floor required by cPanel.
+# This script must execute INSIDE quay.io/pypa/manylinux2014_x86_64.
+# The GitHub Actions workflow itself runs on ubuntu-latest and invokes this
+# script with docker run, so Node-based Actions never execute inside old glibc.
+# The build image retains the GLIBC 2.17 floor required by cPanel.
 if [[ -f /opt/rh/devtoolset-10/enable ]]; then
     source /opt/rh/devtoolset-10/enable
 fi
@@ -36,7 +38,11 @@ fi
 
 python3.11 -m pip install --disable-pip-version-check cmake==3.27.9 ninja==1.11.1.1
 
-rm -rf "$WORK" "$DIST" "$OPENCV_PREFIX" "$ORT_PREFIX"
+# DIST is a bind-mounted output directory from the GitHub runner. Do not
+# remove the mount point itself; clean only its contents.
+rm -rf "$WORK" "$OPENCV_PREFIX" "$ORT_PREFIX"
+mkdir -p "$WORK" "$DIST"
+find "$DIST" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
 mkdir -p "$SOURCE_DIR" "$DIST/bria-v2/engine" "$DIST/bria-v2/output"
 cp -a "$PROJECT_ROOT/cpanel/." "$DIST/bria-v2/"
 
