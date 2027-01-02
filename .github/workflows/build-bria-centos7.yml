@@ -8,19 +8,29 @@ permissions:
 
 jobs:
   build-cpanel-x86_64:
+    # Run GitHub JavaScript actions on the hosted runner. Do NOT use a job-level
+    # manylinux2014 container: its GLIBC 2.17 cannot execute the runner's Node 24.
     runs-on: ubuntu-latest
-    container:
-      image: quay.io/pypa/manylinux2014_x86_64:latest
     steps:
       - name: Checkout this project
         uses: actions/checkout@v4
 
-      - name: Build native executable and download verified BRIA ONNX weights
+      - name: Prepare artifact directory
         shell: bash
-        env:
-          WORK: /tmp/bgpro-bria-build
-          DIST: ${{ github.workspace }}/dist
-        run: bash ./build-centos7-bria.sh
+        run: mkdir -p "${GITHUB_WORKSPACE}/dist"
+
+      - name: Build in the GLIBC 2.17 manylinux container
+        shell: bash
+        run: |
+          docker pull quay.io/pypa/manylinux2014_x86_64:latest
+          docker run --rm \
+            --volume "${GITHUB_WORKSPACE}:/src:ro" \
+            --volume "${GITHUB_WORKSPACE}/dist:/work/artifact" \
+            --workdir /src \
+            --env WORK=/tmp/bgpro-bria-build \
+            --env DIST=/work/artifact \
+            quay.io/pypa/manylinux2014_x86_64:latest \
+            bash -lc 'bash /src/build-centos7-bria.sh'
 
       - name: Upload complete cPanel package
         uses: actions/upload-artifact@v4
