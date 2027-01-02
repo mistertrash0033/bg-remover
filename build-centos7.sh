@@ -1,6 +1,6 @@
 #!/bin/bash
 # ==========================================================
-# BG Remover v0.8.0 - CentOS 7 / GLIBC 2.17 compatible BiRefNet build
+# BG Remover v0.8.0 - CentOS 7 / GLIBC 2.17 compatible U2NetP build
 # Target: Linux x86_64
 # OpenCV: 4.10.0 (static)
 # ONNX Runtime: 1.16.3 (shared, co-located with executable)
@@ -86,7 +86,8 @@ tar -xzf bg-remover.tar.gz --strip-components=1 -C "$SOURCE_DIR"
 test -f "$SOURCE_DIR/src/bg-remover.cpp"
 
 # ----------------------------------------------------------
-# 5A. Patch model preprocessing/postprocessing for BiRefNet
+# 5A. Patch preprocessing and postprocessing for BiRefNet/U2NetP
+# --no-sigmoid is used for U2NetP because its output is already a probability map.
 # ----------------------------------------------------------
 
 python3 - "$SOURCE_DIR/src/bg-remover.cpp" <<'PY_PATCH'
@@ -96,34 +97,59 @@ import sys
 source_path = Path(sys.argv[1])
 source = source_path.read_text()
 
-old_resize = "        resize(image, resized, Size(input_width, input_height));"
-new_resize = "        resize(image, resized, Size(input_width, input_height), 0, 0, INTER_LANCZOS4);"
-if old_resize not in source:
-    raise SystemExit("Could not find model input resize line; source version changed.")
-source = source.replace(old_resize, new_resize, 1)
+def replace_once(old, new, label):
+    global source
+    if old not in source:
+        raise SystemExit(f"Could not find {label}; source version changed.")
+    source = source.replace(old, new, 1)
 
-start_marker = "        // Min-max normalize the raw output to [0,1] before scaling."
-end_marker = "        // Convert to 8-bit (0-255)"
+replace_once(
+    '    string modelPath = "";\n',
+    '    string modelPath = "";\n    bool applySigmoid = true;\n',
+    'ProcessingOptions modelPath field'
+)
+
+replace_once(
+    'Mat runMLSegmentation(const Mat& image, const string& modelPath, const double mean[3], const double stdv[3], bool verbose) {',
+    'Mat runMLSegmentation(const Mat& image, const string& modelPath, const double mean[3], const double stdv[3], bool verbose, bool applySigmoid) {',
+    'runMLSegmentation function signature'
+)
+
+replace_once(
+    '        rgb.convertTo(rgb, CV_32FC3, 1.0 / 255.0);',
+    '''        // Match rembg preprocessing: scale by the maximum pixel value in the resized image.
+        double max_pixel_value = 255.0;
+        minMaxLoc(rgb.reshape(1), nullptr, &max_pixel_value);
+        if (max_pixel_value < 1.0) max_pixel_value = 1.0;
+        rgb.convertTo(rgb, CV_32FC3, 1.0 / max_pixel_value);''',
+    'RGB normalization line'
+)
+
+start_marker = '        // Min-max normalize the raw output to [0,1] before scaling.'
+end_marker = '        // Convert to 8-bit (0-255)'
 start = source.find(start_marker)
 end = source.find(end_marker, start)
 if start < 0 or end < 0:
-    raise SystemExit("Could not find original ML mask normalization block; source version changed.")
+    raise SystemExit('Could not find original ML mask normalization block; source version changed.')
 
-replacement = r'''        // BiRefNet returns logits. Apply sigmoid before converting the
-        // prediction to a mask. This follows the BiRefNet/rembg inference path.
-        Mat negative_mask, exp_mask, probability_mask;
-        multiply(mask, Scalar(-1.0), negative_mask);
-        exp(negative_mask, exp_mask);
+replacement = r'''        // BiRefNet returns logits, so it requires sigmoid. U2NetP already
+        // returns a probability/saliency map, so invoke with --no-sigmoid.
+        Mat probability_mask;
+        if (applySigmoid) {
+            Mat negative_mask, exp_mask;
+            multiply(mask, Scalar(-1.0), negative_mask);
+            exp(negative_mask, exp_mask);
+            Mat ones = Mat::ones(mask.size(), CV_32F);
+            Mat denominator = ones + exp_mask;
+            divide(ones, denominator, probability_mask);
+        } else {
+            mask.copyTo(probability_mask);
+        }
 
-        Mat ones = Mat::ones(mask.size(), CV_32F);
-        Mat denominator = ones + exp_mask;
-        divide(ones, denominator, probability_mask);
-
-        // Stretch probabilities to the full 0..1 range, except when the
-        // whole prediction is below 0.1 (no confident foreground detected).
+        // Stretch the map to 0..1. Keep very low-confidence maps unchanged,
+        // matching rembg's probability-stretch behavior.
         double mask_min = 0.0, mask_max = 0.0;
         minMaxLoc(probability_mask, &mask_min, &mask_max);
-
         Mat norm_mask;
         if (mask_min >= 0.0 && mask_max < 0.1) {
             probability_mask.copyTo(norm_mask);
@@ -135,7 +161,6 @@ replacement = r'''        // BiRefNet returns logits. Apply sigmoid before conve
                 -mask_min / (mask_max - mask_min)
             );
         } else {
-            // Sigmoid already bounds a constant probability map to 0..1.
             probability_mask.copyTo(norm_mask);
         }
 
@@ -145,8 +170,27 @@ replacement = r'''        // BiRefNet returns logits. Apply sigmoid before conve
 
 '''
 source = source[:start] + replacement + source[end:]
+
+replace_once(
+    'mask2 = runMLSegmentation(image, opts.modelPath, opts.mean, opts.stdv, showVerbose);',
+    'mask2 = runMLSegmentation(image, opts.modelPath, opts.mean, opts.stdv, showVerbose, opts.applySigmoid);',
+    'runMLSegmentation call'
+)
+
+replace_once(
+    '        } else if (arg == "--ml") {',
+    '        } else if (arg == "--no-sigmoid") {\n            opts.applySigmoid = false;\n        } else if (arg == "--ml") {',
+    'CLI --ml option'
+)
+
+replace_once(
+    '            cout << "  --std <r,g,b>           Input normalization std, RGB (default: 1.0,1.0,1.0)" << endl;\n',
+    '            cout << "  --std <r,g,b>           Input normalization std, RGB (default: 1.0,1.0,1.0)" << endl;\n            cout << "  --no-sigmoid             Skip sigmoid for probability-output models such as U2NetP" << endl;\n',
+    'CLI help std option'
+)
+
 source_path.write_text(source)
-print("Patched BiRefNet preprocessing and sigmoid mask post-processing.")
+print('Patched U2NetP preprocessing and optional sigmoid post-processing.')
 PY_PATCH
 
 # ----------------------------------------------------------
