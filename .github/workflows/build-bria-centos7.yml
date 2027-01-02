@@ -8,18 +8,45 @@ permissions:
 
 jobs:
   build-cpanel-x86_64:
-    # Run GitHub JavaScript actions on the hosted runner. Do NOT use a job-level
-    # manylinux2014 container: its GLIBC 2.17 cannot execute the runner's Node 24.
+    # Keep Node-based GitHub Actions on the hosted Ubuntu runner. Only the
+    # compiler runs in manylinux2014 so the output stays compatible with GLIBC 2.17.
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout this project
+      - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Verify repository layout
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test -s "$GITHUB_WORKSPACE/build-centos7-bria.sh" || {
+            echo "ERROR: Missing root file: build-centos7-bria.sh" >&2
+            exit 2
+          }
+          test -s "$GITHUB_WORKSPACE/src/download-bria-model.sh" || {
+            echo "ERROR: Missing model downloader: src/download-bria-model.sh" >&2
+            exit 2
+          }
+          test -s "$GITHUB_WORKSPACE/cpanel/remove-bria.php" || {
+            echo "ERROR: Missing cPanel endpoint: cpanel/remove-bria.php" >&2
+            exit 2
+          }
+          test -s "$GITHUB_WORKSPACE/cpanel/bria-test.html" || {
+            echo "ERROR: Missing test page: cpanel/bria-test.html" >&2
+            exit 2
+          }
+          echo "Repository layout OK."
+          printf '%s\n' \
+            "build-centos7-bria.sh" \
+            "src/download-bria-model.sh" \
+            "cpanel/remove-bria.php" \
+            "cpanel/bria-test.html"
 
       - name: Prepare artifact directory
         shell: bash
         run: mkdir -p "${RUNNER_TEMP}/bgpro-bria-artifact"
 
-      - name: Locate project and build in the GLIBC 2.17 manylinux container
+      - name: Build native BRIA engine and download model in GLIBC 2.17 container
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -31,22 +58,7 @@ jobs:
             --env WORK=/tmp/bgpro-bria-build \
             --env DIST=/work/artifact \
             quay.io/pypa/manylinux2014_x86_64:latest \
-            bash -lc '
-              set -Eeuo pipefail
-              SCRIPT="$(find /repo -maxdepth 7 -type f -name build-centos7-bria.sh -print -quit)"
-              if [[ -z "${SCRIPT}" ]]; then
-                echo "ERROR: build-centos7-bria.sh was not found in the checked-out repository." >&2
-                echo "Repository files (first 200):" >&2
-                find /repo -maxdepth 5 -type f -print | sort | head -200 >&2
-                exit 2
-              fi
-              PROJECT_DIR="$(dirname "${SCRIPT}")"
-              echo "Found build script: ${SCRIPT}"
-              echo "Project directory: ${PROJECT_DIR}"
-              test -s "${PROJECT_DIR}/scripts/download-bria-model.sh"
-              test -s "${PROJECT_DIR}/cpanel/remove-bria.php"
-              bash "${SCRIPT}"
-            '
+            bash -lc 'set -Eeuo pipefail; bash /repo/build-centos7-bria.sh'
 
       - name: Upload complete cPanel package
         uses: actions/upload-artifact@v4
