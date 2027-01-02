@@ -51,7 +51,8 @@ cp -a "$PROJECT_ROOT/cpanel/." "$DIST/bria-v2/"
 
 # 1) Fetch pinned upstream C++ source from GitHub.
 cd "$WORK"
-wget --https-only --tries=3 -O bg-remover.tar.gz \
+curl --fail --location --retry 3 --retry-delay 2 --connect-timeout 30 --max-time 900 \
+  --proto '=https' --proto-redir '=https' --tlsv1.2 --output bg-remover.tar.gz \
   "https://codeload.github.com/artisan-build/bg-remover/tar.gz/refs/tags/${BG_REMOVER_TAG}"
 tar -xzf bg-remover.tar.gz --strip-components=1 -C "$SOURCE_DIR"
 test -s "$SOURCE_DIR/src/bg-remover.cpp"
@@ -150,7 +151,8 @@ print('Patched upstream source with --no-sigmoid only; BRIA input normalization/
 PY_PATCH
 
 # 3) Fetch ONNX Runtime 1.16.3 (runtime + headers).
-wget --https-only --tries=3 -O onnxruntime.tgz \
+curl --fail --location --retry 3 --retry-delay 2 --connect-timeout 30 --max-time 900 \
+  --proto '=https' --proto-redir '=https' --tlsv1.2 --output onnxruntime.tgz \
   "https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERSION}/onnxruntime-linux-x64-${ORT_VERSION}.tgz"
 tar -xzf onnxruntime.tgz
 ORT_SOURCE="$WORK/onnxruntime-linux-x64-${ORT_VERSION}"
@@ -161,7 +163,8 @@ test -s "$ORT_PREFIX/lib/${ORT_RUNTIME_NAME}"
 ln -sf "$ORT_RUNTIME_NAME" "$ORT_PREFIX/lib/libonnxruntime.so"
 
 # 4) Build static OpenCV 4.10.0 with only required modules.
-wget --https-only --tries=3 -O opencv.zip \
+curl --fail --location --retry 3 --retry-delay 2 --connect-timeout 30 --max-time 900 \
+  --proto '=https' --proto-redir '=https' --tlsv1.2 --output opencv.zip \
   "https://github.com/opencv/opencv/archive/${OPENCV_VERSION}.zip"
 unzip -q opencv.zip
 cmake -S "$WORK/opencv-${OPENCV_VERSION}" -B "$OPENCV_BUILD" -G Ninja \
