@@ -225,7 +225,7 @@ if [[ -n "$MAX_GLIBCXX" ]] && [[ "$(printf '%s\n' "$MAX_GLIBCXX" GLIBCXX_3.4.19 
 fi
 
 # 7) Download + cryptographically verify the official BRIA ONNX weights.
-"$PROJECT_ROOT/src/download-bria-model.sh" "$ENGINE"
+bash "$PROJECT_ROOT/src/download-bria-model.sh" "$ENGINE"
 
 cat > "$DIST/bria-v2/BUILD-INFO.txt" <<INFO
 BGPro BRIA local engine build
