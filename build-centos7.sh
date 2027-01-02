@@ -183,11 +183,15 @@ replace_once(
     'CLI --ml option'
 )
 
-replace_once(
-    '            cout << "  --std <r,g,b>           Input normalization std, RGB (default: 1.0,1.0,1.0)" << endl;\n',
-    '            cout << "  --std <r,g,b>           Input normalization std, RGB (default: 1.0,1.0,1.0)" << endl;\n            cout << "  --no-sigmoid             Skip sigmoid for probability-output models such as U2NetP" << endl;\n',
-    'CLI help std option'
-)
+# Optional help-text insertion. The CLI parser for --std is already present;
+# source revisions may format or omit this exact help line, so do not fail
+# the entire build merely because this documentation line differs.
+help_std_line = '            cout << "  --std <r,g,b>           Input normalization std, RGB (default: 1.0,1.0,1.0)" << endl;\n'
+help_no_sigmoid_line = '            cout << "  --no-sigmoid             Skip sigmoid for probability-output models such as U2NetP" << endl;\n'
+if help_std_line in source:
+    source = source.replace(help_std_line, help_std_line + help_no_sigmoid_line, 1)
+else:
+    print("NOTE: Exact --std help line not found; skipping optional help text insertion.")
 
 source_path.write_text(source)
 print('Patched U2NetP preprocessing and optional sigmoid post-processing.')
