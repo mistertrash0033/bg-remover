@@ -1,6 +1,6 @@
 #!/bin/bash
 # ==========================================================
-# BG Remover v0.8.0 - CentOS 7 / GLIBC 2.17 compatible build
+# BG Remover v0.8.0 - CentOS 7 / GLIBC 2.17 compatible BiRefNet build
 # Target: Linux x86_64
 # OpenCV: 4.10.0 (static)
 # ONNX Runtime: 1.16.3 (shared, co-located with executable)
@@ -84,6 +84,70 @@ wget -O bg-remover.tar.gz \
 
 tar -xzf bg-remover.tar.gz --strip-components=1 -C "$SOURCE_DIR"
 test -f "$SOURCE_DIR/src/bg-remover.cpp"
+
+# ----------------------------------------------------------
+# 5A. Patch model preprocessing/postprocessing for BiRefNet
+# ----------------------------------------------------------
+
+python3 - "$SOURCE_DIR/src/bg-remover.cpp" <<'PY_PATCH'
+from pathlib import Path
+import sys
+
+source_path = Path(sys.argv[1])
+source = source_path.read_text()
+
+old_resize = "        resize(image, resized, Size(input_width, input_height));"
+new_resize = "        resize(image, resized, Size(input_width, input_height), 0, 0, INTER_LANCZOS4);"
+if old_resize not in source:
+    raise SystemExit("Could not find model input resize line; source version changed.")
+source = source.replace(old_resize, new_resize, 1)
+
+start_marker = "        // Min-max normalize the raw output to [0,1] before scaling."
+end_marker = "        // Convert to 8-bit (0-255)"
+start = source.find(start_marker)
+end = source.find(end_marker, start)
+if start < 0 or end < 0:
+    raise SystemExit("Could not find original ML mask normalization block; source version changed.")
+
+replacement = r'''        // BiRefNet returns logits. Apply sigmoid before converting the
+        // prediction to a mask. This follows the BiRefNet/rembg inference path.
+        Mat negative_mask, exp_mask, probability_mask;
+        multiply(mask, Scalar(-1.0), negative_mask);
+        exp(negative_mask, exp_mask);
+
+        Mat ones = Mat::ones(mask.size(), CV_32F);
+        Mat denominator = ones + exp_mask;
+        divide(ones, denominator, probability_mask);
+
+        // Stretch probabilities to the full 0..1 range, except when the
+        // whole prediction is below 0.1 (no confident foreground detected).
+        double mask_min = 0.0, mask_max = 0.0;
+        minMaxLoc(probability_mask, &mask_min, &mask_max);
+
+        Mat norm_mask;
+        if (mask_min >= 0.0 && mask_max < 0.1) {
+            probability_mask.copyTo(norm_mask);
+        } else if (mask_max - mask_min > 1e-6) {
+            probability_mask.convertTo(
+                norm_mask,
+                CV_32F,
+                1.0 / (mask_max - mask_min),
+                -mask_min / (mask_max - mask_min)
+            );
+        } else {
+            // Sigmoid already bounds a constant probability map to 0..1.
+            probability_mask.copyTo(norm_mask);
+        }
+
+        // Resize the probability mask back to the original image dimensions.
+        Mat result_mask;
+        resize(norm_mask, result_mask, image.size(), 0, 0, INTER_LANCZOS4);
+
+'''
+source = source[:start] + replacement + source[end:]
+source_path.write_text(source)
+print("Patched BiRefNet preprocessing and sigmoid mask post-processing.")
+PY_PATCH
 
 # ----------------------------------------------------------
 # 6. Download and install ONNX Runtime 1.16.3
